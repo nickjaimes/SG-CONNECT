@@ -230,6 +230,43 @@
       .callbtns{ display:grid; gap:12px; margin-top:16px; }
       @media (min-width:560px){ .callbtns{ grid-template-columns:1fr 1fr 1fr; } .callbtns.two{ grid-template-columns:1fr 1fr; } }
 
+      /* ---------- permanent code panel ---------- */
+      [hidden]{ display:none !important; }
+      .permwarn{
+        margin-top:16px;
+        border:2px solid var(--red);
+        border-radius:14px;
+        background:linear-gradient(180deg,#33140f,#200c09);
+        padding:16px;
+      }
+      .permwarn h3{ margin:0 0 6px; color:#ffb3ab; font-size:21px; }
+      .permwarn p{ margin:6px 0; color:var(--ink-soft); }
+      .permnote{
+        margin-top:14px;
+        border:1px solid var(--gold-deep);
+        border-radius:14px;
+        background:#0a173a;
+        padding:14px 16px;
+        color:var(--ink-soft);
+      }
+      .permsavedcode{
+        font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+        font-size:clamp(26px,7vw,36px);
+        font-weight:700; letter-spacing:.08em;
+        color:var(--gold-bright); word-break:break-all;
+      }
+      .permerror{ color:#ffb3ab; font-weight:700; min-height:28px; margin:8px 0 0; }
+
+      /* ---------- fullscreen call ---------- */
+      #callView:fullscreen, #callView:-webkit-full-screen{
+        background:linear-gradient(180deg,var(--navy-3),var(--navy-2));
+        overflow-y:auto;
+        padding:22px 18px calc(22px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      }
+      #callView:fullscreen .stage video.remote, #callView:-webkit-full-screen .stage video.remote{
+        height:58vh; aspect-ratio:auto;
+      }
+
       /* ---------- how it works ---------- */
       details.how{ margin-top:22px; }
       details.how summary{
@@ -296,6 +333,46 @@
         <p class="small" id="copyNote" aria-live="polite"></p>
       </section>
 
+      <!-- ===== MY PERMANENT SG CODE ===== -->
+      <section class="dq" aria-labelledby="permH">
+        <h2 id="permH" data-i18n="permTitle">My Permanent SG Code</h2>
+        <p class="soft" data-i18n="permIntro">Pick a code that is yours — letters and numbers, like your name plus a number (for example NICK71). This page remembers it on this device, so family can always reach you at the same code.</p>
+
+        <div id="permNone">
+          <p class="soft" data-i18n="permNoneText">You do not have a permanent code yet. The code above is a temporary one for this visit only — it changes every time you open the page.</p>
+          <button type="button" class="jewel j-teal big" id="permChooseBtn">⭐ <span data-i18n="permChoose">Make this mine — choose my permanent code</span></button>
+        </div>
+
+        <div id="permActive" hidden>
+          <p class="soft" data-i18n="permSavedLabel">This device remembers your permanent code:</p>
+          <div class="permsavedcode" id="permSavedCode"></div>
+          <p class="soft" id="permStateLine"></p>
+          <button type="button" class="jewel j-teal big" id="permChangeBtn">✏️ <span data-i18n="permChange">Change my code</span></button>
+        </div>
+
+        <div id="permForm" hidden>
+          <label for="permInput" class="soft" data-i18n="permFormLabel">Type your code — letters and numbers only, 3 to 20 characters</label>
+          <input class="codeinput" id="permInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="NICK71" maxlength="24" />
+          <p class="permerror" id="permError" aria-live="polite"></p>
+          <div class="btnrow" style="grid-template-columns:1fr 1fr;">
+            <button type="button" class="jewel j-gold" id="permSaveBtn">💾 <span data-i18n="permSave">Save my code</span></button>
+            <button type="button" class="jewel j-grey" id="permCancelBtn"><span data-i18n="permCancel">Cancel</span></button>
+          </div>
+        </div>
+
+        <div class="permwarn" id="takenNotice" hidden>
+          <h3 data-i18n="permTakenTitle">That code is in use right now</h3>
+          <p data-i18n="permTakenText">Someone else is online with the same code at this moment, so this device cannot use it right now. Your permanent code stays saved here and will be tried again on your next visit.</p>
+          <button type="button" class="jewel j-blue big" id="tempOnceBtn">🕐 <span data-i18n="tempOnce">Use a temporary code for this visit</span></button>
+        </div>
+
+        <div class="permnote" id="permTempNote" hidden>
+          <span data-i18n="permTempNote">For this visit you are using a temporary code (shown above). Your permanent code is saved on this device and will be tried again next time you open the page.</span>
+        </div>
+
+        <p class="small" data-i18n="permDeviceOnly">Honest rule: your permanent code lives on this device only. It is not an account and it is not stored on any server — if you use a different phone or computer, choose your code there too.</p>
+      </section>
+
       <!-- ===== CONNECT ===== -->
       <section class="dq" aria-labelledby="connectH">
         <h2 id="connectH" data-i18n="connectTitle">Call or send to a friend</h2>
@@ -345,6 +422,7 @@
           <div class="vcode" id="voicePeerCode"></div>
           <p class="soft" id="voiceState"></p>
         </div>
+        <button type="button" class="jewel j-gold big" id="fsBtn" style="margin-top:14px;">⛶ <span id="fsLabel">FULLSCREEN ・ 全画面</span></button>
         <div class="callbtns" id="callBtns">
           <button type="button" class="jewel j-grey" id="muteBtn">🔇 <span data-i18n="mute">Mute</span></button>
           <button type="button" class="jewel j-grey" id="camBtn">📷 <span data-i18n="camOff">Camera off</span></button>
@@ -398,9 +476,9 @@
       var T = {
         en: {
           tagline:"Call a friend face to face, talk voice to voice, or send a file — directly, device to device.",
-          edition:"FIRST EDITION",
+          edition:"SECOND EDITION",
           myCodeTitle:"Your SG Code",
-          myCodeText:"This is your number for this visit. Give it to your friend — they type it in below on their own SG CONNECT page.",
+          myCodeText:"This is your number. Give it to your friend — they type it in below on their own SG CONNECT page.",
           connecting:"Connecting…",
           copyCode:"Copy my code",
           copied:"Copied! Send it to your friend by any chat.",
@@ -424,7 +502,7 @@
           law1:"Calls and files travel directly between the two devices, encrypted by WebRTC itself — the same protection built into every modern browser.",
           law2:"Nothing is stored on any server. The free PeerJS broker only introduces the two devices, like a telephone exchange connecting a call — it never carries your call or your file.",
           law3:"Both people must have this page open, and you must exchange codes first — there are no accounts and no directory.",
-          law4:"Share your SG code only with people you trust, like a phone number. Your code is new on every visit.",
+          law4:"Share your SG code only with people you trust, like a phone number. A temporary code is new on every visit — a permanent code you choose stays the same on your device.",
           law5:"When you accept a call, your own browser asks your permission for the camera and microphone. SG CONNECT cannot listen or watch without that permission.",
           feedback:"Feedback:",
           ready:"Ready. Share your code, or type a friend's code to begin.",
@@ -450,13 +528,34 @@
           saveFile:"💾 SAVE FILE",
           connLost:"The connection was lost.",
           netErr:"Connection problem. Check your internet and open the page again.",
-          fileTooNote:""
+          fileTooNote:"",
+          permTitle:"My Permanent SG Code",
+          permIntro:"Pick a code that is yours — letters and numbers, like your name plus a number (for example NICK71). This page remembers it on this device, so family can always reach you at the same code.",
+          permNoneText:"You do not have a permanent code yet. The code above is a temporary one for this visit only — it changes every time you open the page.",
+          permChoose:"Make this mine — choose my permanent code",
+          permSavedLabel:"This device remembers your permanent code:",
+          permOnline:"You are online at this code now. Family can reach you here whenever this page is open.",
+          permOffline:"It will be yours again the next time this page opens and the code is free.",
+          permChange:"Change my code",
+          permFormLabel:"Type your code — letters and numbers only, 3 to 20 characters",
+          permSave:"Save my code",
+          permCancel:"Cancel",
+          permErrorShort:"Please use 3 to 20 letters and numbers (for example NICK71).",
+          permSaveFail:"This device could not save the code. Your browser may be blocking saving on this page.",
+          permSavedStatus:"Your permanent code is saved on this device. You are now reachable at this code.",
+          permTakenTitle:"That code is in use right now",
+          permTakenText:"Someone else is online with the same code at this moment, so this device cannot use it right now. Your permanent code stays saved here and will be tried again on your next visit.",
+          permTakenStatus:"Your permanent code is being used by someone else right now. Tap the button in the red box to use a temporary code for this visit.",
+          tempOnce:"Use a temporary code for this visit",
+          permTempNote:"For this visit you are using a temporary code (shown above). Your permanent code is saved on this device and will be tried again next time you open the page.",
+          permDeviceOnly:"Honest rule: your permanent code lives on this device only. It is not an account and it is not stored on any server — if you use a different phone or computer, choose your code there too.",
+          fsFail:"Fullscreen was not allowed by this browser. The call stays on this page as normal."
         },
         ja: {
           tagline:"友だちと顔を見て話す、声だけで話す、ファイルを送る — すべて端末どうしで直接つながります。",
-          edition:"ファースト・エディション",
+          edition:"セカンド・エディション",
           myCodeTitle:"あなたの SG コード",
-          myCodeText:"これが今回のあなたの番号です。友だちに伝えてください。友だちは自分の SG CONNECT のページでこのコードを入力します。",
+          myCodeText:"これがあなたの番号です。友だちに伝えてください。友だちは自分の SG CONNECT のページでこのコードを入力します。",
           connecting:"接続中…",
           copyCode:"コードをコピー",
           copied:"コピーしました！どのチャットでも友だちに送ってください。",
@@ -480,7 +579,7 @@
           law1:"通話とファイルは二つの端末の間を直接行き来し、WebRTC 自体の仕組みで暗号化されます。今のブラウザすべてに備わった保護です。",
           law2:"サーバーには何も保存されません。無料の PeerJS は二つの端末を紹介するだけ — 電話の交換台のようなもので、通話やファイル自体は運びません。",
           law3:"二人ともこのページを開いている必要があります。先にコードの交換が必要です。アカウントも名簿もありません。",
-          law4:"SG コードは電話番号と同じように、信頼できる人にだけ伝えてください。コードは開くたびに新しくなります。",
+          law4:"SG コードは電話番号と同じように、信頼できる人にだけ伝えてください。一時コードは開くたびに新しくなります。自分で決めた永久コードは、この端末ではいつも同じです。",
           law5:"通話を受けるとき、カメラとマイクの許可はあなたのブラウザ自身が尋ねます。許可なしに SG CONNECT が見たり聞いたりすることはできません。",
           feedback:"ご意見・ご感想:",
           ready:"準備できました。コードを伝えるか、友だちのコードを入力して始めてください。",
@@ -506,7 +605,28 @@
           saveFile:"💾 ファイルを保存",
           connLost:"接続が切れました。",
           netErr:"接続に問題がありました。インターネットを確認して、ページを開き直してください。",
-          fileTooNote:""
+          fileTooNote:"",
+          permTitle:"わたしの永久 SG コード",
+          permIntro:"自分のコードを決めましょう — 英字と数字だけ、名前＋数字がおすすめです（例：NICK71）。この端末がコードを覚えるので、家族はいつも同じコードであなたにつながります。",
+          permNoneText:"まだ永久コードはありません。上のコードは今回だけの一時コードで、ページを開くたびに変わります。",
+          permChoose:"これを自分のものにする — 永久コードを決める",
+          permSavedLabel:"この端末が覚えている永久コード:",
+          permOnline:"今このコードでつながっています。このページが開いている間、家族はいつでもここであなたにつながります。",
+          permOffline:"次にこのページを開いてコードが空いていれば、またあなたのものになります。",
+          permChange:"コードを変更する",
+          permFormLabel:"コードを入力 — 英字と数字だけ、3〜20文字",
+          permSave:"コードを保存",
+          permCancel:"やめる",
+          permErrorShort:"英字と数字で3〜20文字にしてください（例：NICK71）。",
+          permSaveFail:"この端末にコードを保存できませんでした。ブラウザが保存を止めているかもしれません。",
+          permSavedStatus:"永久コードをこの端末に保存しました。今からこのコードでつながります。",
+          permTakenTitle:"そのコードは今使われています",
+          permTakenText:"今この瞬間、別の人が同じコードでつながっているため、この端末では使えません。永久コードはここに保存されたまま、次に開いたときにまた試します。",
+          permTakenStatus:"あなたの永久コードは今、別の人が使っています。赤い枠のボタンを押すと、今回だけ一時コードを使えます。",
+          tempOnce:"今回だけ一時コードを使う",
+          permTempNote:"今回は一時コード（上のコード）を使っています。永久コードはこの端末に保存されていて、次に開いたときにまた試します。",
+          permDeviceOnly:"正直なルール：永久コードはこの端末の中だけにあります。アカウントではなく、サーバーにも保存されません。別のスマホやパソコンでは、そちらでもコードを決めてください。",
+          fsFail:"このブラウザでは全画面が許可されませんでした。通話はこのページのまま続きます。"
         }
       };
       var lang = "en";
@@ -523,6 +643,7 @@
         // refresh dynamic labels
         muteBtn.querySelector("span").textContent = muted ? t("unmute") : t("mute");
         camBtn.querySelector("span").textContent = camOff ? t("camOn") : t("camOff");
+        if (typeof updatePermPanel === "function") updatePermPanel();
       }
       document.getElementById("langEn").addEventListener("click", function(){ lang="en"; applyLang(); });
       document.getElementById("langJa").addEventListener("click", function(){ lang="ja"; applyLang(); });
@@ -548,6 +669,7 @@
         return "SGC-" + s;
       }
       function cleanCode(v){ return (v||"").toUpperCase().replace(/[^A-Z0-9-]/g,"").trim(); }
+      function cleanPerm(v){ return (v||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,20); }
 
       /* ================= state ================= */
       var peer = null, myId = null;
@@ -560,34 +682,111 @@
 
       var muteBtn = $("muteBtn"), camBtn = $("camBtn");
 
+      /* ================= permanent SG code (this device only) ================= */
+      var PERM_KEY = "sgconnect_permanent_code";
+      var savedPermCode = null;      // the visitor's own code, saved on THIS device only
+      var activeIsPerm = false;      // true while registered under the permanent code
+      var usingTempFallback = false; // true while on a one-visit temp code despite a saved permanent code
+      try { savedPermCode = cleanPerm(localStorage.getItem(PERM_KEY)) || null; } catch(e){ savedPermCode = null; }
+
+      function updatePermPanel(){
+        var has = !!savedPermCode;
+        $("permNone").hidden = has;
+        $("permActive").hidden = !has;
+        if (has){
+          $("permSavedCode").textContent = savedPermCode;
+          $("permStateLine").textContent = activeIsPerm ? t("permOnline") : t("permOffline");
+        }
+        $("permTempNote").hidden = !(usingTempFallback && has);
+      }
+      function openPermForm(){
+        $("permInput").value = savedPermCode || "";
+        $("permError").textContent = "";
+        $("permForm").hidden = false;
+        $("permInput").focus();
+      }
+      function closePermForm(){ $("permForm").hidden = true; }
+      $("permChooseBtn").addEventListener("click", openPermForm);
+      $("permChangeBtn").addEventListener("click", openPermForm);
+      $("permCancelBtn").addEventListener("click", closePermForm);
+      $("permSaveBtn").addEventListener("click", function(){
+        var code = cleanPerm($("permInput").value);
+        if (code.length < 3){ $("permError").textContent = t("permErrorShort"); return; }
+        try { localStorage.setItem(PERM_KEY, code); }
+        catch(e){ $("permError").textContent = t("permSaveFail"); return; }
+        savedPermCode = code;
+        $("takenNotice").hidden = true;
+        closePermForm();
+        updatePermPanel();
+        setStatus(t("permSavedStatus"), "busy");
+        registerPeer(code, true, 0); // re-register under the new permanent code
+      });
+      $("tempOnceBtn").addEventListener("click", function(){
+        $("takenNotice").hidden = true;
+        usingTempFallback = true;
+        updatePermPanel();
+        registerPeer(makeCode(), false, 0); // one-time temporary code for this visit only
+      });
+      function onPermTaken(){
+        // Honest path: say it plainly, never fail silently. The saved code stays
+        // saved; the visitor is offered a one-time temporary code for this visit.
+        activeIsPerm = false;
+        myId = null;
+        $("myCode").textContent = savedPermCode || "";
+        $("copyBtn").disabled = true;
+        $("takenNotice").hidden = false;
+        $("takenNotice").scrollIntoView({ behavior:"smooth", block:"center" });
+        setStatus(t("permTakenStatus"), "err");
+        updatePermPanel();
+      }
+
       /* ================= PeerJS ================= */
-      function startPeer(tries){
-        var code = makeCode();
-        try { peer = new Peer(code); }
+      function registerPeer(code, isPerm, tries){
+        if (peer){ try{ peer.destroy(); }catch(e){} peer = null; }
+        myId = null;
+        activeIsPerm = false;
+        $("myCode").textContent = t("connecting");
+        $("copyBtn").disabled = true;
+        var thisPeer;
+        try { thisPeer = new Peer(code); }
         catch(e){ setStatus(t("netErr"), "err"); return; }
+        peer = thisPeer;
         peer.on("open", function(id){
+          if (peer !== thisPeer) return;
           myId = id;
+          activeIsPerm = isPerm;
+          if (isPerm) usingTempFallback = false;
           $("myCode").textContent = id;
           $("copyBtn").disabled = false;
           setStatus(t("ready"), "ok");
+          updatePermPanel();
         });
         peer.on("call", onIncomingCall);
         peer.on("connection", onIncomingConn);
         peer.on("error", function(err){
-          if (err.type === "unavailable-id" && tries < 5){ startPeer(tries+1); return; }
+          if (peer !== thisPeer) return;
+          if (err.type === "unavailable-id"){
+            if (isPerm){ onPermTaken(); return; }        // permanent code taken: honest notice + temp offer
+            if (tries < 5){ registerPeer(makeCode(), false, tries+1); return; } // temp code clash: mint another
+            setStatus(t("netErr"), "err"); return;
+          }
           if (err.type === "peer-unavailable"){ setStatus(t("noAnswer"), "err"); resetCallUI(); return; }
           if (err.type === "network" || err.type === "server-error" || err.type === "socket-error" || err.type === "socket-closed"){
             setStatus(t("netErr"), "err"); return;
           }
           setStatus(t("connLost"), "err");
         });
-        peer.on("disconnected", function(){ try{ peer.reconnect(); }catch(e){} });
+        peer.on("disconnected", function(){ if (peer === thisPeer){ try{ peer.reconnect(); }catch(e){} } });
       }
+      function startPeer(tries){ registerPeer(makeCode(), false, tries || 0); }
       if (typeof Peer === "undefined"){
         setStatus(t("netErr"), "err");
+      } else if (savedPermCode) {
+        registerPeer(savedPermCode, true, 0); // every visit: register under the saved permanent code
       } else {
-        startPeer(0);
+        startPeer(0); // first visit: temporary code, permanent code offered in its panel
       }
+      updatePermPanel();
 
       /* ================= copy code ================= */
       $("copyBtn").addEventListener("click", function(){
@@ -754,6 +953,35 @@
         localStream.getVideoTracks().forEach(function(tr){ tr.enabled = !camOff; });
         camBtn.querySelector("span").textContent = camOff ? t("camOn") : t("camOff");
       });
+
+      /* ================= fullscreen ================= */
+      var fsBtn = $("fsBtn"), fsLabel = $("fsLabel");
+      function isFullscreen(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+      function updateFsBtn(){
+        fsLabel.textContent = isFullscreen() ? "EXIT FULLSCREEN ・ 全画面を終わる" : "FULLSCREEN ・ 全画面";
+      }
+      function fsFallback(){
+        // Standard fallback: some phones only allow the video itself to go fullscreen.
+        var rv = $("remoteVideo");
+        if (rv && rv.webkitEnterFullscreen){ try{ rv.webkitEnterFullscreen(); return; }catch(e){} }
+        if (rv && rv.requestFullscreen){ try{ var rp = rv.requestFullscreen(); if (rp && rp.catch) rp.catch(function(){ setStatus(t("fsFail"), "err"); }); return; }catch(e){} }
+        setStatus(t("fsFail"), "err");
+      }
+      fsBtn.addEventListener("click", function(){
+        if (isFullscreen()){
+          if (document.exitFullscreen) document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+          return;
+        }
+        var callArea = $("callView"); // the whole call area: video + all controls stay together
+        var p = null;
+        if (callArea.requestFullscreen){ try{ p = callArea.requestFullscreen(); }catch(e){ fsFallback(); return; } }
+        else if (callArea.webkitRequestFullscreen){ try{ callArea.webkitRequestFullscreen(); }catch(e){ fsFallback(); return; } }
+        else { fsFallback(); return; }
+        if (p && p.catch) p.catch(function(){ fsFallback(); }); // browser refused: fall back, never trap
+      });
+      document.addEventListener("fullscreenchange", updateFsBtn);
+      document.addEventListener("webkitfullscreenchange", updateFsBtn);
 
       /* ================= file sending ================= */
       $("fileBtn").addEventListener("click", function(){
