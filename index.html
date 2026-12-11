@@ -666,9 +666,15 @@
         var chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
         var s = "";
         for (var i=0;i<6;i++) s += chars.charAt(Math.floor(Math.random()*chars.length));
-        return "SGC-" + s;
+        return "SGC" + s; // broker ID carries NO hyphen — one format for every code (v2.1 fix)
       }
-      function cleanCode(v){ return (v||"").toUpperCase().replace(/[^A-Z0-9-]/g,"").trim(); }
+      // Display only: pretty-print a broker ID as SGC-XXXXXX. The hyphen is
+      // never part of the real ID, so typing a code with or without it works.
+      function fmtCode(id){
+        if (id && id.length === 9 && id.indexOf("SGC") === 0) return "SGC-" + id.slice(3);
+        return id || "";
+      }
+      function cleanCode(v){ return (v||"").toUpperCase().replace(/[^A-Z0-9]/g,"").trim(); }
       function cleanPerm(v){ return (v||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,20); }
 
       /* ================= state ================= */
@@ -694,7 +700,7 @@
         $("permNone").hidden = has;
         $("permActive").hidden = !has;
         if (has){
-          $("permSavedCode").textContent = savedPermCode;
+          $("permSavedCode").textContent = fmtCode(savedPermCode);
           $("permStateLine").textContent = activeIsPerm ? t("permOnline") : t("permOffline");
         }
         $("permTempNote").hidden = !(usingTempFallback && has);
@@ -732,7 +738,7 @@
         // saved; the visitor is offered a one-time temporary code for this visit.
         activeIsPerm = false;
         myId = null;
-        $("myCode").textContent = savedPermCode || "";
+        $("myCode").textContent = fmtCode(savedPermCode);
         $("copyBtn").disabled = true;
         $("takenNotice").hidden = false;
         $("takenNotice").scrollIntoView({ behavior:"smooth", block:"center" });
@@ -756,7 +762,7 @@
           myId = id;
           activeIsPerm = isPerm;
           if (isPerm) usingTempFallback = false;
-          $("myCode").textContent = id;
+          $("myCode").textContent = fmtCode(id);
           $("copyBtn").disabled = false;
           setStatus(t("ready"), "ok");
           updatePermPanel();
@@ -864,7 +870,7 @@
       }
       function showIncoming(title, code, acceptText, mode){
         $("incomingTitle").textContent = title;
-        $("incomingCode").textContent = code;
+        $("incomingCode").textContent = fmtCode(code);
         $("incomingText").textContent = (mode === "file") ? (pendingFileMeta ? pendingFileMeta.name + " · " + fmtSize(pendingFileMeta.size) : "") : "";
         $("acceptLabel").textContent = acceptText;
         $("incomingPanel").classList.add("show");
