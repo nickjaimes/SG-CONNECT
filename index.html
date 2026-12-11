@@ -378,6 +378,7 @@
         <h2 id="connectH" data-i18n="connectTitle">Call or send to a friend</h2>
         <label for="friendCode" class="soft" data-i18n="friendLabel">Enter your friend's SG code</label>
         <input class="codeinput" id="friendCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="SGC-XXXXXX" />
+        <p class="small" data-i18n="friendHint">Type the code exactly as your friend gave it to you — the page also tries it with and without SGC in front, and keeps trying for a while if their phone was asleep.</p>
         <div class="btnrow">
           <button type="button" class="jewel j-blue" id="videoBtn">📹 <span data-i18n="videoCall">VIDEO CALL</span></button>
           <button type="button" class="jewel j-teal" id="voiceBtn">🎤 <span data-i18n="voiceCall">VOICE CALL</span></button>
@@ -515,6 +516,8 @@
           callEnded:"The call has ended.",
           declinedCall:"Your friend declined.",
           noAnswer:"Your friend could not be reached. Check the code, and make sure their page is open.",
+          stillTrying:"Still trying to reach your friend…",
+          friendHint:"Type the code exactly as your friend gave it to you — the page also tries it with and without SGC in front, and keeps trying for a while if their phone was asleep.",
           mediaFail:"Camera or microphone was not allowed, or not found on this device.",
           pickFile:"Choose a file on your device, then it will be offered to your friend.",
           incomingVideo:"Incoming video call from",
@@ -592,6 +595,8 @@
           callEnded:"通話が終わりました。",
           declinedCall:"友だちが断りました。",
           noAnswer:"友だちにつながりませんでした。コードを確認し、相手のページが開いているか確かめてください。",
+          stillTrying:"友だちにつなごうとしています…",
+          friendHint:"友だちから聞いたコードをそのまま入力してください。SGCを付けた形・付けない形の両方を自動で試し、相手のスマホがスリープしていた場合はしばらく試し続けます。",
           mediaFail:"カメラ・マイクが許可されなかったか、この端末で見つかりませんでした。",
           pickFile:"端末のファイルを選ぶと、友だちに送信を申し出ます。",
           incomingVideo:"ビデオ通話の着信 — 発信者",
@@ -747,7 +752,9 @@
       }
 
       /* ================= PeerJS ================= */
+      var lastRegCode = null, lastRegIsPerm = false;
       function registerPeer(code, isPerm, tries){
+        lastRegCode = code; lastRegIsPerm = isPerm;
         if (peer){ try{ peer.destroy(); }catch(e){} peer = null; }
         myId = null;
         activeIsPerm = false;
@@ -776,7 +783,11 @@
             if (tries < 5){ registerPeer(makeCode(), false, tries+1); return; } // temp code clash: mint another
             setStatus(t("netErr"), "err"); return;
           }
-          if (err.type === "peer-unavailable"){ setStatus(t("noAnswer"), "err"); resetCallUI(); return; }
+          if (err.type === "peer-unavailable"){
+            if (dial){ nextDialStep(); return; }        // outgoing call: try the other spelling, keep trying
+            if (fileTry){ retryFileAlt(); return; }     // outgoing file: try the other spelling once
+            setStatus(t("noAnswer"), "err"); resetCallUI(); return;
+          }
           if (err.type === "network" || err.type === "server-error" || err.type === "socket-error" || err.type === "socket-closed"){
             setStatus(t("netErr"), "err"); return;
           }
@@ -793,6 +804,26 @@
         startPeer(0); // first visit: temporary code, permanent code offered in its panel
       }
       updatePermPanel();
+
+      /* ============ stay-online watchdog ============
+         A phone that sleeps or a tab that goes to the back loses its
+         registration at the exchange. When the page wakes, comes back
+         to the front, or every 25 seconds, quietly re-register so
+         friends can reach this device again. */
+      function ensureOnline(){
+        if (typeof Peer === "undefined" || currentCall || dial) return;
+        if (!peer || peer.destroyed){
+          if (savedPermCode && !usingTempFallback) registerPeer(savedPermCode, true, 0);
+          else if (lastRegCode) registerPeer(lastRegCode, lastRegIsPerm, 0);
+          else startPeer(0);
+          return;
+        }
+        if (peer.disconnected){ try{ peer.reconnect(); }catch(e){} }
+      }
+      document.addEventListener("visibilitychange", function(){ if (!document.hidden) ensureOnline(); });
+      window.addEventListener("pageshow", ensureOnline);
+      window.addEventListener("focus", ensureOnline);
+      setInterval(ensureOnline, 25000);
 
       /* ================= copy code ================= */
       $("copyBtn").addEventListener("click", function(){
@@ -822,36 +853,76 @@
         var c = video ? { video:true, audio:true } : { video:false, audio:true };
         return navigator.mediaDevices.getUserMedia(c);
       }
+      // A friend's code may be given with or without the SGC in front
+      // (JETLU vs SGCJETLU). Dialing tries the typed form first, then the
+      // other spelling, and keeps trying for a while — a phone that was
+      // asleep needs a few seconds to come back and register again.
+      function altForm(id){
+        if (id.indexOf("SGC") === 0 && id.length > 3) return id.slice(3);
+        return "SGC" + id;
+      }
+      var dial = null; // {kind, candidates:[], idx, attempts, timer}
+      function clearDial(){
+        if (dial && dial.timer){ clearTimeout(dial.timer); }
+        dial = null;
+      }
       function startCall(kind){
         var fid = friendIdOrWarn();
         if (!fid || !peer) return;
+        var cands = [fid];
+        var alt = altForm(fid);
+        if (alt !== fid && alt !== myId) cands.push(alt);
         setStatus(kind === "video" ? t("callingVideo") : t("callingVoice"), "busy");
         getMedia(kind === "video").then(function(stream){
           localStream = stream;
-          var call = peer.call(fid, stream, { metadata:{ kind:kind } });
-          if (!call){ setStatus(t("noAnswer"), "err"); stopLocal(); return; }
-          wireCall(call, kind, fid);
+          clearDial();
+          dial = { kind:kind, candidates:cands, idx:0, attempts:0, timer:null };
           showCallView(kind, fid);
+          tryDial();
         }).catch(function(){ setStatus(t("mediaFail"), "err"); });
+      }
+      function tryDial(){
+        if (!dial || !peer || !localStream) return;
+        var target = dial.candidates[dial.idx];
+        dial.attempts++;
+        var call = peer.call(target, localStream, { metadata:{ kind:dial.kind } });
+        if (!call){ nextDialStep(); return; }
+        wireCall(call, dial.kind, target);
+      }
+      function nextDialStep(){
+        if (!dial) return;
+        if (currentCall){ try{ currentCall.close(); }catch(e){} currentCall = null; }
+        if (dial.attempts >= 2 && dial.idx < dial.candidates.length - 1){ dial.idx++; dial.attempts = 0; }
+        var totalTries = dial.idx * 2 + dial.attempts;
+        if (totalTries >= 4){
+          clearDial(); endCall(false); setStatus(t("noAnswer"), "err"); return;
+        }
+        setStatus(t("stillTrying"), "busy");
+        dial.timer = setTimeout(tryDial, 3500);
       }
       $("videoBtn").addEventListener("click", function(){ startCall("video"); });
       $("voiceBtn").addEventListener("click", function(){ startCall("voice"); });
 
       function wireCall(call, kind, fid){
         currentCall = call; callKind = kind;
+        var gotStream = false;
         call.on("stream", function(remote){
+          gotStream = true;
+          clearDial(); // answered — stop the retry machinery
           var rv = $("remoteVideo");
-          if (kind === "video"){ rv.srcObject = remote; }
-          else {
-            // voice: route audio through the video element (hidden face shown instead)
-            rv.srcObject = remote;
-          }
+          rv.srcObject = remote;
           setStatus(t("inCall"), "ok");
           $("voiceFace").classList.add("speaking");
           $("voiceState").textContent = t("inCall");
         });
-        call.on("close", function(){ endCall(false); setStatus(t("callEnded"), ""); });
-        call.on("error", function(){ endCall(false); setStatus(t("connLost"), "err"); });
+        call.on("close", function(){
+          if (dial && !gotStream) return; // a failed dial attempt: the retry driver decides, not this event
+          endCall(false); setStatus(t("callEnded"), "");
+        });
+        call.on("error", function(){
+          if (dial && !gotStream) return;
+          endCall(false); setStatus(t("connLost"), "err");
+        });
       }
 
       /* ================= incoming calls ================= */
@@ -942,6 +1013,7 @@
         if (localStream){ localStream.getTracks().forEach(function(tr){ tr.stop(); }); localStream = null; }
       }
       function endCall(announce){
+        clearDial();
         if (currentCall){ try{ currentCall.close(); }catch(e){} currentCall = null; }
         stopLocal(); resetCallUI();
         if (announce) setStatus(t("callEnded"), "");
@@ -1003,10 +1075,29 @@
         var fid = friendIdOrWarn();
         if (!fid || !peer) return;
         chosenFile = f;
+        fileTry = { fid:fid, altTried:false };
         setStatus(t("sendingReq"), "busy");
+        openFileConn(fid, f);
+      });
+
+      var fileTry = null; // {fid, altTried} while a file request is looking for the friend
+      function retryFileAlt(){
+        if (!fileTry || !chosenFile){ fileTry = null; return; }
+        var alt = altForm(fileTry.fid);
+        if (!fileTry.altTried && alt !== fileTry.fid && alt !== myId){
+          fileTry.altTried = true; fileTry.fid = alt;
+          setStatus(t("stillTrying"), "busy");
+          openFileConn(alt, chosenFile);
+          return;
+        }
+        fileTry = null;
+        setStatus(t("noAnswer"), "err");
+      }
+      function openFileConn(fid, f){
         var conn = peer.connect(fid, { reliable:true, metadata:{ kind:"file" } });
         outgoingFileConn = conn;
         conn.on("open", function(){
+          fileTry = null;
           conn.send({ type:"sg-meta", name:f.name, size:f.size, mime:f.type || "application/octet-stream" });
         });
         conn.on("data", function(data){
@@ -1020,7 +1111,7 @@
         });
         conn.on("error", function(){ setStatus(t("connLost"), "err"); });
         conn.on("close", function(){ if (outgoingFileConn === conn) outgoingFileConn = null; });
-      });
+      }
 
       function sendChunks(conn, file){
         var CHUNK = 16384;
